@@ -4,6 +4,12 @@ import json
 import re
 import logging
 import unicodedata
+import secrets
+import hashlib
+
+from datetime import datetime, timedelta, timezone
+from cloud_db import supabase
+from auth_service import create_login_code
 
 from decimal import Decimal, InvalidOperation
 from collections import defaultdict
@@ -71,7 +77,8 @@ menus = {
         "🎯 Тренировочное задание",
         "📅 Персональный план",
         "📚 Сменить предмет",
-        "🔄 Сменить язык"
+        "🔄 Сменить язык",
+        "🔐 Личный кабинет"
     ],
     "kk": [
         "📝 Қатені талдау",
@@ -79,7 +86,8 @@ menus = {
         "🎯 Жаттығу тапсырмасы",
         "📅 Жеке жоспар",
         "📚 Пәнді өзгерту",
-        "🔄 Тілді өзгерту"
+        "🔄 Тілді өзгерту",
+        "🔐 Жеке кабинет"
     ]
 }
 
@@ -376,7 +384,7 @@ async def choose_subject(message: Message):
 
 @dp.message(F.text.in_([
     "🔄 Сменить язык",
-    "🔄 Тілді өзгерту"
+"🔄 Тілді өзгерту",
 ]))
 async def change_language(message: Message):
     await start(message)
@@ -1010,7 +1018,43 @@ async def process_analysis(message, user):
         )
     )
 
+@dp.message(F.text.in_([
+    "🔐 Личный кабинет",
+    "🔐 Жеке кабинет"
+]))
+async def personal_cabinet(message: Message):
+    if message.chat.type != "private":
+        await message.answer(
+            "Открой личный чат с ботом."
+        )
+        return
 
+    user = await get_user(message)
+
+    if not user:
+        return
+
+    try:
+        code = await asyncio.to_thread(
+            create_login_code,
+            message.from_user.id
+        )
+
+        await message.answer(
+            tr(
+                user,
+                f"🔐 Твой код для входа:\n\n{code}\n\n"
+                "Код действует 5 минут.\n"
+                "Введи его в личном кабинете.",
+
+                f"🔐 Кіру кодың:\n\n{code}\n\n"
+                "Код 5 минут жарамды.\n"
+                "Оны жеке кабинетке енгіз."
+            )
+        )
+
+    except Exception:
+        await db_error(message, user)
 # Обработка сообщений
 @dp.message(F.text)
 async def handle_text(message: Message):
